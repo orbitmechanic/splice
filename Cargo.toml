@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/splice-core", "crates/splice-filters"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/orbitmechanic/splice"
+authors = ["orbitmechanic"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+splice-core = { path = "crates/splice-core" }
+splice-filters = { path = "crates/splice-filters" }
+
+[profile.dev]
+opt-level = 1
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

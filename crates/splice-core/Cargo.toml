@@ -1,0 +1,11 @@
+[package]
+name = "splice-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Timeline model, edit operations, filters, masks, and the defragmenter planner for splice"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

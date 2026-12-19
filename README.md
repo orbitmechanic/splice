@@ -1,0 +1,71 @@
+# splice
+
+A Rust/Bevy non-linear video editor: timeline editing, picture-in-picture masks,
+a filter plug-in architecture, and an **auto-defragmenter** that removes filler
+words ("um", "ah") and dead air from talking-head footage.
+
+Status: **milestone 1 — core model + filter plug-ins (no GUI yet).**
+
+## Architecture
+
+```
+crates/
+  splice-core     headless editing model (no I/O, no renderer)
+    time.rs       Ticks (microseconds), Span
+    project.rs    Project / Track / Clip / MediaRef
+    edit.rs       Edit operations: insert (ripple/overwrite), split, delete range,
+                  move, trim, mask, filters — the only way to mutate a Project
+    mask.rs       Picture-in-picture masks (rect / rounded rect / ellipse, feather, rotation)
+    filter.rs     Filter plug-in ABI: FilterDescriptor, FilterInstance, FilterRegistry
+    asr.rs        AsrProvider trait + Transcript/Word (local whisper.cpp or cloud, opt-in)
+    defrag.rs     Defragmenter planner: transcript + policy -> cuts -> ripple deletes
+    export.rs     Exporter trait + NullExporter (validating stub; web export slots in here)
+  splice-filters  built-in filter plug-ins (WGSL shaders + CPU reference passes)
+    src/shaders/  color_grade, vignette, gaussian, film_grain, duotone (authored by DeepSeek)
+    src/cpu.rs    CPU mirrors of every shader (headless/export path)
+  splice-editor   (next) Bevy editor shell
+  splice-cli      (next) headless defragmenter CLI
+```
+
+### Filter plug-in architecture
+
+A filter is a `FilterDescriptor` (id, display name, ordered `ParamSpec`s,
+WGSL source) registered in a `FilterRegistry`. A clip holds `FilterInstance`s
+(descriptor id + parameter values). Two consumers read the same instance:
+
+* the **GPU path** (Bevy) compiles the descriptor's WGSL, and
+* the **CPU path** (`splice_filters::cpu`) mirrors it for headless export/tests.
+
+`cargo test` runs naga over every WGSL module so a bad shader fails CI.
+
+The WGSL was authored by DeepSeek (`deepseek-flash`) from
+`docs/ai/2026-12-19-filter-shaders.prompt.md`; the full reply is checked in at
+`docs/ai/2026-12-19-filter-shaders.reply.md`.
+
+### Defragmenter
+
+`defrag::plan(transcript, policy) -> Vec<Cut>` is pure. `Cut`s are disjoint
+source-time ranges (filler words, repeated words, pauses longer than
+`max_pause_secs`). `defrag::apply_plan_to_track` turns each cut into a ripple
+`Edit::DeleteRange`, which closes the hole — that is the "defragment".
+
+`AsrProvider` is the recognition boundary: the local provider (whisper.cpp) is
+the default; a cloud provider is opt-in at the CLI/editor edge. `splice-core`
+contains no process spawning or HTTP.
+
+### Web export
+
+`Exporter` is the render boundary. v1 ships `NullExporter` (validates a project,
+counts frames, writes nothing). The Bevy/ffmpeg exporter and the WASM/web
+exporter both implement this trait, so nothing in `splice-core` changes.
+
+## Build
+
+```sh
+cargo test          # 59 tests: core model, filters, WGSL validation
+cargo run -p splice-cli -- --help   # (next milestone)
+```
+
+## License
+
+MIT

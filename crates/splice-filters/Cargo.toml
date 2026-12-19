@@ -1,0 +1,13 @@
+[package]
+name = "splice-filters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Built-in filter plug-ins for splice: WGSL shaders (authored with DeepSeek) + CPU reference passes"
+
+[dependencies]
+splice-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+naga = { version = "30", features = ["wgsl-in"] }
