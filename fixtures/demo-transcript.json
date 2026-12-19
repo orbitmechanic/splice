@@ -1,0 +1,127 @@
+{
+  "words": [
+    {
+      "text": "so",
+      "start": 200000,
+      "end": 550000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "today",
+      "start": 600000,
+      "end": 1100000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "um",
+      "start": 1300000,
+      "end": 1850000,
+      "kind": "Filler",
+      "confidence": null
+    },
+    {
+      "text": "we're",
+      "start": 2100000,
+      "end": 2450000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "going",
+      "start": 2500000,
+      "end": 2900000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "to",
+      "start": 2950000,
+      "end": 3100000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "to",
+      "start": 3150000,
+      "end": 3400000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "build",
+      "start": 3450000,
+      "end": 3900000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "a",
+      "start": 3950000,
+      "end": 4050000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "video",
+      "start": 4100000,
+      "end": 4700000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "editor",
+      "start": 4750000,
+      "end": 5400000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "uh",
+      "start": 8900000,
+      "end": 9450000,
+      "kind": "Filler",
+      "confidence": null
+    },
+    {
+      "text": "from",
+      "start": 12300000,
+      "end": 12600000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "scratch",
+      "start": 12650000,
+      "end": 13200000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "hmm",
+      "start": 16000000,
+      "end": 16400000,
+      "kind": "Filler",
+      "confidence": null
+    },
+    {
+      "text": "right",
+      "start": 20500000,
+      "end": 20900000,
+      "kind": "Speech",
+      "confidence": null
+    },
+    {
+      "text": "here",
+      "start": 20950000,
+      "end": 21300000,
+      "kind": "Speech",
+      "confidence": null
+    }
+  ],
+  "language": "en",
+  "provider": "fixture",
+  "local": true,
+  "audio_duration": 30000000
+}

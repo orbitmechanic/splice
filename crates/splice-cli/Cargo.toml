@@ -1,0 +1,13 @@
+[package]
+name = "splice-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Headless CLI for splice: inspect projects and run the auto-defragmenter"
+
+[dependencies]
+splice-core.workspace = true
+splice-filters.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true

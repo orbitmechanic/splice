@@ -1,0 +1,42 @@
+[package]
+name = "splice-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bevy editor shell for splice: timeline, preview, inspector"
+
+[dependencies]
+splice-core.workspace = true
+splice-filters.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies.bevy]
+version = "0.20.1"
+default-features = false
+features = [
+    "2d",
+    "ui",
+    "bevy_ui_widgets",
+    "bevy_text",
+    "bevy_ui_render",
+    "bevy_sprite_render",
+    "bevy_core_pipeline",
+    "bevy_render",
+    "bevy_window",
+    "bevy_winit",
+    "bevy_asset",
+    "bevy_log",
+    "std",
+    "multi_threaded",
+    "async_executor",
+    "x11",
+    "wayland",
+    "default_font",
+    "png",
+    "bevy_picking",
+]
+
+[features]
+default = []
+capture = []
