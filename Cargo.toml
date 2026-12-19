@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/splice-core", "crates/splice-filters", "crates/splice-editor", "crates/splice-cli"]
+members = ["crates/splice-core", "crates/splice-filters", "crates/splice-decode", "crates/splice-editor", "crates/splice-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,7 @@ thiserror = "2"
 anyhow = "1"
 splice-core = { path = "crates/splice-core" }
 splice-filters = { path = "crates/splice-filters" }
+splice-decode = { path = "crates/splice-decode" }
 
 [profile.dev]
 opt-level = 1

@@ -23,7 +23,8 @@ crates/
   splice-filters  built-in filter plug-ins (WGSL shaders + CPU reference passes)
     src/shaders/  color_grade, vignette, gaussian, film_grain, duotone (authored by DeepSeek)
     src/cpu.rs    CPU mirrors of every shader (headless/export path)
-  splice-editor   Bevy 0.20 editor shell (top bar, preview stage + PiP overlay, timeline, inspector)
+  splice-decode   ffmpeg/ffprobe wrapper: probe + pull RGBA frames (FrameStream, frame_at)
+  splice-editor   Bevy 0.20 editor shell (top bar, preview stage, timeline, inspector)
   splice-cli      headless CLI: filters | plan | defrag | project
 ```
 
@@ -52,6 +53,20 @@ source-time ranges (filler words, repeated words, pauses longer than
 `AsrProvider` is the recognition boundary: the local provider (whisper.cpp) is
 the default; a cloud provider is opt-in at the CLI/editor edge. `splice-core`
 contains no process spawning or HTTP.
+
+### Preview pipeline
+
+`splice-editor/src/preview.rs` turns the playhead into a layer stack (bottom
+track first: clip source time, resolved filter map, mask), a worker thread
+decodes each layer through `splice-decode` (ffmpeg, one warm `FrameStream` per
+media URI), runs the CPU filter passes, alpha-composites masked layers with
+`Mask::alpha_at`, and ships an RGBA buffer that Bevy copies into the 640x360
+preview texture (`ImageNode`). A demo clip at `assets/demo-talking-head.mp4`
+(960x540, 30 s, H.264 test pattern) is what the shell opens.
+
+Preview env vars (for headless checks): `SPLICE_SEEK=<secs>` start the playhead
+at a time; `SPLICE_PLAY=1` start playing; `SPLICE_CAPTURE=<png>` save a frame
+after ~1.5 s and exit.
 
 ### Web export
 

@@ -8,6 +8,7 @@ description = "Bevy editor shell for splice: timeline, preview, inspector"
 [dependencies]
 splice-core.workspace = true
 splice-filters.workspace = true
+splice-decode.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

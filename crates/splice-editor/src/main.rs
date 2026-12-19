@@ -14,9 +14,15 @@
 //! Everything here is glue over `splice-core`: edits go through `Project::apply`,
 //! never by mutating clips directly.
 
+use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::text::FontSize;
+use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+mod preview;
 
 use splice_core::asr::{Transcript, Word, WordKind};
 use splice_core::defrag::{self, DefragPolicy};
@@ -54,14 +60,15 @@ impl EditorState {
     fn demo() -> EditorState {
         let mut project = Project::new("splice demo", 1280, 720, 30.0);
 
+        let asset = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/demo-talking-head.mp4");
         let media = project.add_media(MediaRef {
             id: 0,
-            uri: "file:///demo/talking-head.mp4".into(),
-            display_name: "talking-head.mp4".into(),
+            uri: format!("file://{asset}"),
+            display_name: "demo-talking-head.mp4".into(),
             duration: Some(Ticks::from_secs(30.0)),
             fps: Some(30.0),
-            width: Some(1280),
-            height: Some(720),
+            width: Some(960),
+            height: Some(540),
         });
 
         let v1 = project.add_track("V1 - main", TrackKind::Video);
@@ -116,10 +123,14 @@ impl EditorState {
             .apply(Edit::SetMask { clip: pip_clip, mask: Some(Mask::pip_corner()) })
             .unwrap();
 
+        let seek = std::env::var("SPLICE_SEEK")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.0);
         EditorState {
             project,
-            playhead: Ticks::ZERO,
-            playing: false,
+            playhead: Ticks::from_secs(seek),
+            playing: std::env::var_os("SPLICE_PLAY").is_some(),
             selected: Some(main_clip),
             timeline_version: 0,
             status: "ready - Space to play, D to auto-defragment".into(),
@@ -188,6 +199,24 @@ struct FilterRow(Id);
 #[derive(Component)]
 struct PlayheadTicksText;
 
+/// Channels to the preview worker thread.
+#[derive(Resource)]
+struct PreviewChannels {
+    requests: Sender<preview::PreviewRequest>,
+    responses: Mutex<Receiver<preview::PreviewResponse>>,
+}
+
+/// The RGBA texture the preview worker writes into.
+#[derive(Resource)]
+struct PreviewTexture {
+    handle: Handle<Image>,
+    width: u32,
+    height: u32,
+}
+
+const PREVIEW_W: u32 = 640;
+const PREVIEW_H: u32 = 360;
+
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -199,7 +228,7 @@ fn main() {
             ..default()
         }))
         .insert_resource(EditorState::demo())
-        .add_systems(Startup, setup)
+        .add_systems(Startup, (setup, spawn_preview_worker))
         .add_systems(
             Update,
             (
@@ -210,14 +239,17 @@ fn main() {
                 keyboard,
                 update_play_button,
                 update_status,
+                preview_request,
+                preview_apply,
                 capture_session,
             ),
         )
         .run();
 }
 
-fn setup(mut commands: Commands, state: Res<EditorState>) {
+fn setup(mut commands: Commands, state: Res<EditorState>, mut images: ResMut<Assets<Image>>) {
     commands.spawn(Camera2d);
+    let mut pending_preview: Option<Handle<Image>> = None;
 
     // Root column.
     commands
@@ -332,19 +364,31 @@ fn setup(mut commands: Commands, state: Res<EditorState>) {
                             BorderColor::all(Color::srgb(0.30, 0.32, 0.40)),
                         ))
                         .with_children(|frame| {
+                            // the decoded preview picture (texture filled by the worker thread)
+                            let mut img = Image::new_fill(
+                                Extent3d { width: PREVIEW_W, height: PREVIEW_H, depth_or_array_layers: 1 },
+                                TextureDimension::D2,
+                                &[0, 0, 0, 255],
+                                TextureFormat::Rgba8UnormSrgb,
+                                RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+                            );
+                            img.data = Some(vec![0u8; (PREVIEW_W * PREVIEW_H * 4) as usize]);
+                            let handle = images.add(img);
+                            pending_preview = Some(handle.clone());
+
                             frame.spawn((
-                                Text::new("preview stage\n(media decoding lands with the exporter)"),
-                                TextFont { font_size: FontSize::Px(14.0), ..default() },
-                                TextColor(TEXT_DIM),
+                                ImageNode::new(handle),
                                 Node {
                                     position_type: PositionType::Absolute,
-                                    left: px(16),
-                                    top: px(14),
+                                    left: px(0),
+                                    top: px(0),
+                                    width: percent(100),
+                                    height: percent(100),
                                     ..default()
                                 },
                             ));
 
-                            // PiP mask overlay: bottom-right corner, 28% box.
+                            // PiP mask outline: where the masked layer lands (composited into the picture).
                             let m = Mask::pip_corner();
                             frame.spawn((
                                 Node {
@@ -357,16 +401,9 @@ fn setup(mut commands: Commands, state: Res<EditorState>) {
                                     border_radius: BorderRadius::all(px(10)),
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgb(0.3, 0.25, 0.5)),
+                                BackgroundColor(Color::NONE),
                                 BorderColor::all(ACCENT),
-                            ))
-                            .with_children(|pip| {
-                                pip.spawn((
-                                    Text::new("PiP mask"),
-                                    TextFont { font_size: FontSize::Px(12.0), ..default() },
-                                    TextColor(TEXT),
-                                ));
-                            });
+                            ));
 
                             // playhead readout over the stage
                             frame.spawn((
@@ -468,6 +505,9 @@ fn setup(mut commands: Commands, state: Res<EditorState>) {
                 ));
             });
         });
+    if let Some(handle) = pending_preview {
+        commands.insert_resource(PreviewTexture { handle, width: PREVIEW_W, height: PREVIEW_H });
+    }
 }
 
 // ---- systems ----
@@ -816,5 +856,56 @@ fn capture_session(
     if t > 1.5 {
         *done = true;
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+}
+
+// ---- preview pipeline ----
+
+fn spawn_preview_worker(mut commands: Commands) {
+    let (req_tx, req_rx) = channel::<preview::PreviewRequest>();
+    let (res_tx, res_rx) = channel::<preview::PreviewResponse>();
+    std::thread::Builder::new()
+        .name("splice-preview".into())
+        .spawn(move || preview::run_worker(req_rx, res_tx))
+        .expect("spawn preview worker");
+    commands.insert_resource(PreviewChannels { requests: req_tx, responses: Mutex::new(res_rx) });
+}
+
+/// Ask the worker for a frame whenever the playhead or the edit state moves.
+fn preview_request(
+    state: Res<EditorState>,
+    channels: Res<PreviewChannels>,
+    mut last: Local<Option<(Ticks, u64)>>,
+) {
+    let key = (state.playhead, state.timeline_version);
+    if *last == Some(key) {
+        return;
+    }
+    *last = Some(key);
+    let reg = splice_filters::registry();
+    let req = preview::build_request(&state.project, state.playhead, PREVIEW_W, PREVIEW_H, &reg);
+    let _ = channels.requests.send(req);
+}
+
+/// Copy the newest decoded frame into the preview texture.
+fn preview_apply(
+    channels: Res<PreviewChannels>,
+    tex: Res<PreviewTexture>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let Ok(rx) = channels.responses.lock() else { return };
+    let mut newest: Option<preview::PreviewResponse> = None;
+    while let Ok(resp) = rx.try_recv() {
+        newest = Some(resp);
+    }
+    let Some(resp) = newest else { return };
+    let Some(mut img) = images.get_mut(&tex.handle) else { return };
+    if resp.width != tex.width || resp.height != tex.height {
+        return;
+    }
+    if let Some(data) = img.data.as_mut() {
+        if data.len() == resp.rgba.len() {
+            data.copy_from_slice(&resp.rgba);
+        }
     }
 }
