@@ -21,8 +21,8 @@ use bevy::text::FontSize;
 use splice_core::asr::{Transcript, Word, WordKind};
 use splice_core::defrag::{self, DefragPolicy};
 use splice_core::edit::{Edit, EditResult};
-use splice_core::export::{ExportSettings, NullExporter};
-use splice_core::filter::{FilterInstance, FilterRegistry};
+use splice_core::export::{ExportSettings, Exporter, NullExporter};
+use splice_core::filter::FilterInstance;
 use splice_core::mask::Mask;
 use splice_core::project::{Clip, MediaRef, Project, TrackKind};
 use splice_core::time::Ticks;
@@ -64,8 +64,8 @@ impl EditorState {
             height: Some(720),
         });
 
-        let v1 = project.add_track("V1 · main", TrackKind::Video);
-        let v2 = project.add_track("V2 · pip", TrackKind::Video);
+        let v1 = project.add_track("V1 - main", TrackKind::Video);
+        let v2 = project.add_track("V2 - pip", TrackKind::Video);
 
         let reg = splice_filters::registry();
         let main_clip = match project
@@ -122,7 +122,7 @@ impl EditorState {
             playing: false,
             selected: Some(main_clip),
             timeline_version: 0,
-            status: "ready — Space to play, D to auto-defragment".into(),
+            status: "ready - Space to play, D to auto-defragment".into(),
         }
     }
 
@@ -192,7 +192,7 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "splice — editor".into(),
+                title: "splice - editor".into(),
                 resolution: (1280, 720).into(),
                 ..default()
             }),
@@ -210,6 +210,7 @@ fn main() {
                 keyboard,
                 update_play_button,
                 update_status,
+                capture_session,
             ),
         )
         .run();
@@ -247,7 +248,7 @@ fn setup(mut commands: Commands, state: Res<EditorState>) {
                 ));
                 bar.spawn((
                     Text::new(format!(
-                        "{}  ·  {}×{} @ {:.0} fps",
+                        "{}  |  {}x{} @ {:.0} fps",
                         state.project.name, state.project.width, state.project.height, state.project.fps
                     )),
                     TextFont { font_size: FontSize::Px(13.0), ..default() },
@@ -261,25 +262,25 @@ fn setup(mut commands: Commands, state: Res<EditorState>) {
                     TextColor(TEXT),
                 ));
                 bar.spawn((
-                    Text::new("▶ Play"),
+                    Text::new("> Play"),
                     PlayButtonText,
                     TextFont { font_size: FontSize::Px(14.0), ..default() },
                     TextColor(TEXT),
                     BackgroundColor(PANEL),
                     Node {
-                        padding: UiRect::horizontal(px(10)).vertical(px(4)),
+                        padding: UiRect { left: px(10), right: px(10), top: px(4), bottom: px(4) },
                         border_radius: BorderRadius::all(px(5)),
                         ..default()
                     },
                 ))
                 .observe(on_play_click);
                 bar.spawn((
-                    Text::new("⏩ Defragment"),
+                    Text::new(">> Defragment"),
                     TextFont { font_size: FontSize::Px(14.0), ..default() },
                     TextColor(TEXT),
                     BackgroundColor(PANEL),
                     Node {
-                        padding: UiRect::horizontal(px(10)).vertical(px(4)),
+                        padding: UiRect { left: px(10), right: px(10), top: px(4), bottom: px(4) },
                         border_radius: BorderRadius::all(px(5)),
                         ..default()
                     },
@@ -291,7 +292,7 @@ fn setup(mut commands: Commands, state: Res<EditorState>) {
                     TextColor(TEXT),
                     BackgroundColor(PANEL),
                     Node {
-                        padding: UiRect::horizontal(px(10)).vertical(px(4)),
+                        padding: UiRect { left: px(10), right: px(10), top: px(4), bottom: px(4) },
                         border_radius: BorderRadius::all(px(5)),
                         ..default()
                     },
@@ -521,12 +522,12 @@ fn rebuild_timeline(
     mut commands: Commands,
     state: Res<EditorState>,
     mut area: Query<(Entity, &mut Node), With<TimelineArea>>,
-    mut last_version: Local<u64>,
+    mut last_version: Local<Option<u64>>,
 ) {
-    if *last_version == state.timeline_version {
+    if *last_version == Some(state.timeline_version) {
         return;
     }
-    *last_version = state.timeline_version;
+    *last_version = Some(state.timeline_version);
     let Ok((area_entity, _)) = area.single_mut() else { return };
     commands.entity(area_entity).despawn_related::<Children>();
 
@@ -586,7 +587,8 @@ fn rebuild_timeline(
                                 TextFont { font_size: FontSize::Px(11.0), ..default() },
                                 TextColor(TEXT),
                             ));
-                        });
+                        })
+                        .observe(on_clip_click);
                     }
                 });
                 let _ = track_id;
@@ -616,10 +618,10 @@ fn clip_label(project: &Project, clip: &Clip) -> String {
     let name = project.media(clip.media).map(|m| m.display_name.clone()).unwrap_or_default();
     let mut label = format!("{name}  {:.1}s", clip.duration().as_secs());
     if clip.mask.is_some() {
-        label.push_str("  ◱ mask");
+        label.push_str("  | mask");
     }
     if !clip.filters.is_empty() {
-        label.push_str(&format!("  ✦{}", clip.filters.len()));
+        label.push_str(&format!("  *{}", clip.filters.len()));
     }
     label
 }
@@ -628,13 +630,13 @@ fn rebuild_inspector(
     mut commands: Commands,
     state: Res<EditorState>,
     mut list: Query<Entity, With<InspectorList>>,
-    mut last_version: Local<u64>,
+    mut last_version: Local<Option<u64>>,
     mut last_sel: Local<Option<Id>>,
 ) {
-    if *last_version == state.timeline_version && *last_sel == state.selected {
+    if *last_version == Some(state.timeline_version) && *last_sel == state.selected {
         return;
     }
-    *last_version = state.timeline_version;
+    *last_version = Some(state.timeline_version);
     *last_sel = state.selected;
     let Ok(list_entity) = list.single_mut() else { return };
     commands.entity(list_entity).despawn_related::<Children>();
@@ -653,7 +655,7 @@ fn rebuild_inspector(
     let reg = splice_filters::registry();
     let filters = clip.filters.clone();
     let mask_text = match &clip.mask {
-        Some(m) => format!("mask: {:?} {:.0}%×{:.0}%", m.shape, m.w * 100.0, m.h * 100.0),
+        Some(m) => format!("mask: {:?} {:.0}% x {:.0}%", m.shape, m.w * 100.0, m.h * 100.0),
         None => "mask: none".to_string(),
     };
 
@@ -688,7 +690,7 @@ fn rebuild_inspector(
             ))
             .with_children(|row| {
                 row.spawn((
-                    Text::new(if enabled { "✔" } else { "○" }),
+                    Text::new(if enabled { "[x]" } else { "[ ]" }),
                     TextFont { font_size: FontSize::Px(13.0), ..default() },
                     TextColor(if enabled { ACCENT } else { TEXT_DIM }),
                 ));
@@ -704,7 +706,7 @@ fn rebuild_inspector(
 }
 
 fn update_play_button(state: Res<EditorState>, mut btn: Query<&mut Text, With<PlayButtonText>>) {
-    let label = if state.playing { "⏸ Pause" } else { "▶ Play" };
+    let label = if state.playing { "|| Pause" } else { "> Play" };
     for mut t in &mut btn {
         if t.0 != label {
             t.0 = label.to_string();
@@ -751,7 +753,7 @@ fn run_defrag(state: &mut EditorState) {
     match defrag::apply_plan_to_track(&mut state.project, track, &cuts) {
         Ok(n) => {
             state.timeline_version += 1;
-            state.status = format!("defrag: {n} cuts applied — {}", report.summarize());
+            state.status = format!("defrag: {n} cuts applied - {}", report.summarize());
         }
         Err(e) => state.status = format!("defrag failed: {e}"),
     }
@@ -781,7 +783,7 @@ fn on_filter_toggle(
     mut state: ResMut<EditorState>,
 ) {
     let Some(clip_id) = state.selected else { return };
-    let Some(fid) = _rows.get(click.entity).map(|r| r.0) else { return };
+    let Some(fid) = _rows.get(click.entity).ok().map(|r| r.0) else { return };
     let Some(clip) = state.project.clip(clip_id) else { return };
     let mut filters = clip.filters.clone();
     if let Some(f) = filters.iter_mut().find(|f| f.id == fid) {
@@ -794,5 +796,25 @@ fn on_filter_toggle(
 fn on_clip_click(click: On<PointerClick>, blocks: Query<&ClipBlock>, mut state: ResMut<EditorState>) {
     if let Ok(b) = blocks.get(click.entity) {
         state.selected = Some(b.0);
+    }
+}
+
+/// Headless capture for CI screenshots: set `SPLICE_CAPTURE=<path.png>`.
+/// After ~1.5s (first frame + layout settled) the window is saved and the
+/// app exits at ~2.5s. Without the variable this system does nothing.
+fn capture_session(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut exit: MessageWriter<AppExit>,
+    mut done: Local<bool>,
+) {
+    let Ok(path) = std::env::var("SPLICE_CAPTURE") else { return };
+    if *done {
+        return;
+    }
+    let t = time.elapsed_secs();
+    if t > 1.5 {
+        *done = true;
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
     }
 }

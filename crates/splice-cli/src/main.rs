@@ -15,7 +15,7 @@ mod provider;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-use splice_core::asr::{AsrProvider, AsrRequest};
+use splice_core::asr::AsrRequest;
 use splice_core::defrag::{self, DefragPolicy};
 use splice_core::edit::Edit;
 use splice_core::project::{MediaRef, Project, TrackKind};

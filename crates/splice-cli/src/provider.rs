@@ -215,7 +215,10 @@ mod tests {
     fn cloud_is_opt_in() {
         let prev = std::env::var("SPLICE_ASR_CLOUD").ok();
         unsafe { std::env::remove_var("SPLICE_ASR_CLOUD") };
-        let e = select("cloud:https://example.invalid/asr").unwrap_err();
+        let e = match select("cloud:https://example.invalid/asr") {
+            Ok(_) => panic!("cloud provider must not be selectable without opt-in"),
+            Err(e) => e,
+        };
         assert!(e.message.contains("opt-in"));
         if let Some(v) = prev { unsafe { std::env::set_var("SPLICE_ASR_CLOUD", v) } }
     }

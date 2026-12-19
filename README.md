@@ -4,7 +4,7 @@ A Rust/Bevy non-linear video editor: timeline editing, picture-in-picture masks,
 a filter plug-in architecture, and an **auto-defragmenter** that removes filler
 words ("um", "ah") and dead air from talking-head footage.
 
-Status: **milestone 1 — core model + filter plug-ins (no GUI yet).**
+Status: **milestone 1 — core model, filter plug-ins, Bevy editor shell, headless CLI.**
 
 ## Architecture
 
@@ -23,8 +23,8 @@ crates/
   splice-filters  built-in filter plug-ins (WGSL shaders + CPU reference passes)
     src/shaders/  color_grade, vignette, gaussian, film_grain, duotone (authored by DeepSeek)
     src/cpu.rs    CPU mirrors of every shader (headless/export path)
-  splice-editor   (next) Bevy editor shell
-  splice-cli      (next) headless defragmenter CLI
+  splice-editor   Bevy 0.20 editor shell (top bar, preview stage + PiP overlay, timeline, inspector)
+  splice-cli      headless CLI: filters | plan | defrag | project
 ```
 
 ### Filter plug-in architecture
@@ -59,12 +59,24 @@ contains no process spawning or HTTP.
 counts frames, writes nothing). The Bevy/ffmpeg exporter and the WASM/web
 exporter both implement this trait, so nothing in `splice-core` changes.
 
-## Build
+## Run
 
 ```sh
-cargo test          # 59 tests: core model, filters, WGSL validation
-cargo run -p splice-cli -- --help   # (next milestone)
+cargo run -p splice-editor                       # the Bevy editor shell (demo project)
+SPLICE_CAPTURE=$PWD/shots/shell.png cargo run -p splice-editor   # save one frame and exit
+
+cargo run -p splice-cli -- filters               # list filter plug-ins
+cargo run -p splice-cli -- plan fixtures/demo-transcript.json   # print the defrag plan
+cargo run -p splice-cli -- defrag json:fixtures/demo-transcript.json   # plan + apply + report
+cargo test                                       # 62 tests
 ```
+
+Editor keys: `Space` play/pause, `D` auto-defragment the demo transcript,
+`F2` screenshot to `./shots/`. Mouse: click a clip to select, click a filter row to toggle.
+
+`defrag` accepts `json:<transcript.json>`, `cloud:<url>` (opt-in with
+`SPLICE_ASR_CLOUD=1`), or a media path via local whisper.cpp
+(`SPLICE_WHISPER_MODEL`, optional `SPLICE_WHISPER_BIN`).
 
 ## License
 
